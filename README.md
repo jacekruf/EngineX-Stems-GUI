@@ -7,7 +7,9 @@ A Qt 6 desktop application and graphical installer for managing Engine DJ Stems 
 **Supported Linux families:** Debian/Ubuntu, Fedora/RHEL, and Arch/CachyOS (and compatible derivatives).  
 **Architecture:** x86_64 / amd64.
 
-> **Windows installer development is currently deferred.** This repository update contains the Linux installer and Linux documentation only; no Windows installer is included in this release.
+> **Unofficial community project:** EngineX Stems GUI is independently developed and is not an official EngineX product. It is not affiliated with, endorsed by, or maintained by Cd1s or the EngineX-OS project. This repository is the place to report issues with this GUI and its Linux installer. For the upstream EngineX-OS worker itself, visit [Cd1s/EngineX-OS](https://github.com/Cd1s/EngineX-OS).
+
+A separate native Windows application is available in the [EngineX-Stems-GUI-Windows repository](https://github.com/jacekruf/EngineX-Stems-GUI-Windows).
 
 ## Features
 
@@ -164,14 +166,15 @@ EngineX-Stems-GUI/
 
 The Linux installer scripts have been syntax-checked, and the Linux install / staging / complete-uninstall paths have been exercised with mocked integration tests. The current project has not yet been validated in a real desktop installation on every supported distribution. Testing on current Debian/Ubuntu, Fedora/RHEL, and Arch/CachyOS systems is recommended before treating all variants as fully verified.
 
-Windows installer development is postponed and is not part of this repository update.
-
 ## License
 
 The EngineX Stems GUI project files in this repository—including the GUI source, Linux installer, scripts, documentation, and project screenshots—are licensed under **GNU General Public License v3.0 or any later version (GPL-3.0-or-later)**. See [LICENSE](LICENSE) for the full licence text. Contributions to this repository are offered under the same licence unless explicitly stated otherwise.
 
 The EngineX-OS worker package is downloaded from its upstream project at installation time and remains subject to its own upstream licence and notices. This repository does not relicense that separate upstream package.
 
-## Upstream
+## Related projects and upstream
 
-The official EngineX-OS worker package is distributed by [Cd1s/EngineX-OS](https://github.com/Cd1s/EngineX-OS). This repository contains the EngineX Stems GUI and its Linux graphical installer, not a replacement implementation of the EngineX-OS audio-processing workers.
+- **Windows GUI:** [jacekruf/EngineX-Stems-GUI-Windows](https://github.com/jacekruf/EngineX-Stems-GUI-Windows)
+- **EngineX-OS upstream:** [Cd1s/EngineX-OS](https://github.com/Cd1s/EngineX-OS)
+
+This repository contains the independently developed EngineX Stems GUI and its Linux graphical installer, not an official EngineX application or a replacement implementation of the EngineX-OS audio-processing workers. The upstream worker package is obtained from the EngineX-OS release page during installation and remains subject to its own licence and notices.
