@@ -11,6 +11,7 @@ A Qt 6 desktop application and graphical installer for managing Engine DJ Stems 
 
 A separate native Windows application is available in the [EngineX-Stems-GUI-Windows repository](https://github.com/jacekruf/EngineX-Stems-GUI-Windows).
 
+A native Apple Silicon macOS community preview is being developed in the [EngineX-Stems-GUI-macOS repository](https://github.com/jacekruf/EngineX-Stems-GUI-macOS).
 ## Features
 
 - Generate Stems for an Engine DJ library on a mounted drive.
@@ -175,6 +176,7 @@ The EngineX-OS worker package is downloaded from its upstream project at install
 ## Related projects and upstream
 
 - **Windows GUI:** [jacekruf/EngineX-Stems-GUI-Windows](https://github.com/jacekruf/EngineX-Stems-GUI-Windows)
+- **macOS GUI (Apple Silicon community preview):** [jacekruf/EngineX-Stems-GUI-macOS](https://github.com/jacekruf/EngineX-Stems-GUI-macOS)
 - **EngineX-OS upstream:** [Cd1s/EngineX-OS](https://github.com/Cd1s/EngineX-OS)
 
 This repository contains the independently developed EngineX Stems GUI and its Linux graphical installer, not an official EngineX application or a replacement implementation of the EngineX-OS audio-processing workers. The upstream worker package is obtained from the EngineX-OS release page during installation and remains subject to its own licence and notices.
