@@ -1,32 +1,33 @@
 # EngineX Stems GUI for Linux
 
-A Qt 6 desktop application and graphical installer for managing Engine DJ Stems on Linux. The installer sets up the GUI, obtains the EngineX-OS worker package, and preserves the official worker scripts while adding the EngineX Stems interface.
+A Qt 6 desktop application and graphical installer for managing Engine DJ Stems on Linux. The installer detects the supported Linux distribution family, prepares the GUI runtime, downloads and verifies the official EngineX-OS worker package, and adds the EngineX Stems interface without overwriting the upstream worker scripts.
 
-**Supported desktop Linux families:** Debian/Ubuntu, Fedora/RHEL, and Arch/CachyOS. **Architecture:** x86_64 / amd64.
+**Supported Linux families:** Debian/Ubuntu, Fedora/RHEL, and Arch/CachyOS (and compatible derivatives).  
+**Architecture:** x86_64 / amd64.
 
-> This is a Linux-only project. ARM64 and 32-bit Linux are not included in this build.
+> **Windows installer development is currently deferred.** This repository update contains the Linux installer and Linux documentation only; no Windows installer is included in this release.
 
-## What it does
+## Features
 
-- **Generate Stems** for an Engine DJ library stored on a mounted drive.
-- **List / analyze only** to inspect playlists and track counts before processing.
-- **Copy Stems from another drive** to copy missing Stems to a target library.
-- Choose the **Auto** or **PyTorch** processing engine.
-- Choose **Standard** or **High** quality.
-- Select playlist IDs, or leave the field empty to include all playlists.
-- Split processing into the entire library, halves, or thirds.
+- Generate Stems for an Engine DJ library on a mounted drive.
+- List and analyse playlists before rendering.
+- Copy existing Stems from another drive/library.
+- Choose Auto or PyTorch processing, Standard or High quality, and a processing partition (whole library, halves, or thirds).
+- Select specific playlists by their listed IDs, or leave the selection empty to process all playlists.
 - Optionally create High Stems for tracks that already have Stems.
-- Follow the current track, overall completion percentage, and worker log.
-- Cancel a running job; the GUI then refreshes the target library's playlist list.
-- Install a desktop menu entry, desktop shortcut, and EngineX Stems icon.
+- View the current track, overall progress, and worker messages.
+- Cancel a running operation; after cancellation, the GUI refreshes the target drive's playlist list.
+- Install an application-menu entry, desktop shortcut, and EngineX Stems icon.
+- Install a dedicated PySide6 GUI environment without modifying the distribution-managed system Python.
+- Generate a complete uninstaller for the dedicated application installation.
 
-The GUI is the desktop front end. Audio separation and library operations are performed by the EngineX-OS worker scripts.
+The GUI is the desktop front end. Audio separation and library operations are performed by the official EngineX-OS worker scripts.
 
 ## Screenshots
 
 ### 1. Start the graphical installer
 
-Run the installer and choose an optional existing EngineX-OS package. Leave the package field empty to download the verified official package automatically.
+Run the installer and choose an optional existing EngineX-OS package. Leave the package field empty to download the latest stable verified official Linux package automatically.
 
 ![EngineX Stems installer window](screenshots/01-installer-start.png)
 
@@ -94,22 +95,20 @@ The GUI's PySide6 runtime is installed in a dedicated virtual environment under 
    ./run-installer.sh
    ```
 
-4. The launcher detects the distribution family and installs the required system dependencies using `apt`, `dnf`/`dnf5`, or `pacman`.
+4. The launcher detects the distribution family and installs required system dependencies using `apt`, `dnf`/`dnf5`, or `pacman`.
 5. It prepares the isolated PySide6 environment and opens the graphical installer.
-6. In the GUI, either select an existing extracted EngineX-OS package or leave that field blank to download the official package automatically. Choose the installation destination and select **Install EngineX Stems**.
+6. In the GUI, either select an existing extracted EngineX-OS package or leave that field blank to download the latest stable package automatically. Choose the installation destination and select **Install EngineX Stems**.
 7. When installation completes, launch **EngineX Stems** from the application menu or desktop shortcut.
 
 The installer uses administrator authorization only when needed to install system dependencies or copy files into a protected destination. For `/opt`, a working graphical Polkit agent is required; otherwise select a user-writable destination.
 
-## EngineX-OS package and worker scripts
+## EngineX-OS package and automatic release detection
 
-When no existing package is selected, the installer downloads EngineX-OS Linux x86_64 release **v5.4.0.5-r10** and verifies its SHA-256 digest before extraction:
+When no existing package is selected, the installer queries the GitHub latest stable release endpoint for [Cd1s/EngineX-OS](https://github.com/Cd1s/EngineX-OS/releases/latest). It selects the Linux x86_64 package, downloads that same release's `SHA256SUMS.txt`, finds the checksum for the exact package filename, and verifies the downloaded archive before extracting it. Draft and prerelease releases are not selected.
 
-```text
-edf321af9ab48061d6422e56d4efd72dbe8f19c05d4bfaf4b25dddb1b3f78113
-```
+If GitHub's latest-release API cannot be reached, the installer can use the known-good r10 package and its pinned checksum as an offline fallback. If release metadata is available but the package asset or checksum is missing, ambiguous, or invalid, installation stops rather than installing an unverified package.
 
-The official package is staged into the chosen installation directory. The GUI and launcher are added to its existing `stems/` folder; the official worker scripts are preserved and are not overwritten by this GUI package.
+This allows future stable EngineX-OS releases to be picked up automatically without manually editing the package version and checksum in every GUI release. The official package is staged into the chosen installation directory. The GUI is added to its existing `stems/` folder; official worker scripts are preserved and are not overwritten by this GUI package.
 
 ## Use the application
 
@@ -133,13 +132,14 @@ The installer creates a complete uninstaller inside the installed package:
 
 Run it as your normal user. It asks for confirmation before deleting the **entire dedicated installation directory**, including the copied EngineX-OS installer and worker scripts, the GUI, and the installation marker. It also removes the application's menu entry, desktop shortcut, user-installed icon, the GUI's PySide6 virtual environment, and the downloaded installer archive cache.
 
-The uninstaller does **not** delete the original extracted package you selected as an installation source. Distribution packages installed through `apt`, `dnf`, or `pacman` are intentionally left installed because other software may use them.
+The uninstaller does **not** delete the original extracted package you selected as the installation source. Distribution packages installed through `apt`, `dnf`, or `pacman` are intentionally left installed because other applications may use them.
 
 ## Project layout
 
 ```text
 EngineX-Stems-GUI/
 ├── README.md
+├── LICENSE
 ├── run-installer.sh
 ├── enginex_stems_installer_gui.py
 ├── payload/
@@ -160,7 +160,15 @@ EngineX-Stems-GUI/
 
 ## Compatibility and testing status
 
-The installer scripts have been syntax-checked, and the install / staging / complete-uninstall paths have been exercised with mocked integration tests. The current package has not yet been validated in a real desktop installation on every supported distribution. Testing on current Debian/Ubuntu, Fedora/RHEL, and Arch/CachyOS systems is recommended before treating all variants as fully verified.
+The Linux installer scripts have been syntax-checked, and the Linux install / staging / complete-uninstall paths have been exercised with mocked integration tests. The current project has not yet been validated in a real desktop installation on every supported distribution. Testing on current Debian/Ubuntu, Fedora/RHEL, and Arch/CachyOS systems is recommended before treating all variants as fully verified.
+
+Windows installer development is postponed and is not part of this repository update.
+
+## License
+
+The EngineX Stems GUI project files in this repository—including the GUI source, Linux installer, scripts, documentation, and project screenshots—are licensed under **GNU General Public License v3.0 or any later version (GPL-3.0-or-later)**. See [LICENSE](LICENSE) for the full licence text. Contributions to this repository are offered under the same licence unless explicitly stated otherwise.
+
+The EngineX-OS worker package is downloaded from its upstream project at installation time and remains subject to its own upstream licence and notices. This repository does not relicense that separate upstream package.
 
 ## Upstream
 

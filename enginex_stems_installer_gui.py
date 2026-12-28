@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """Graphical installer for EngineX Stems GUI on Debian, Fedora and Arch Linux."""
+# SPDX-License-Identifier: GPL-3.0-or-later
 from __future__ import annotations
 
 import hashlib
+import json
 import os
+import re
 import platform
 import shlex
 import shutil
@@ -23,12 +26,16 @@ from PySide6.QtWidgets import (
 )
 
 APP_TITLE = "EngineX Stems GUI Installer"
-ENGINE_X_ARCHIVE_URL = (
-    "https://github.com/Cd1s/EngineX-OS/releases/download/"
-    "v5.4.0.5-r10/EngineX-Installer-5.4.0.5-linux-amd64.tar.gz"
-)
-ENGINE_X_ARCHIVE_NAME = "EngineX-Installer-5.4.0.5-linux-amd64.tar.gz"
-ENGINE_X_ARCHIVE_SHA256 = "edf321af9ab48061d6422e56d4efd72dbe8f19c05d4bfaf4b25dddb1b3f78113"
+ENGINE_X_RELEASE_API = "https://api.github.com/repos/Cd1s/EngineX-OS/releases/latest"
+# Known-good fallback for the current r10 release. Used only when the GitHub
+# latest-release API itself cannot be reached; release metadata/checksum errors
+# after a successful API response fail closed instead of silently downgrading.
+ENGINE_X_FALLBACK = {
+    "tag": "v5.4.0.5-r10",
+    "name": "EngineX-Installer-5.4.0.5-linux-amd64.tar.gz",
+    "url": "https://github.com/Cd1s/EngineX-OS/releases/download/v5.4.0.5-r10/EngineX-Installer-5.4.0.5-linux-amd64.tar.gz",
+    "sha256": "edf321af9ab48061d6422e56d4efd72dbe8f19c05d4bfaf4b25dddb1b3f78113",
+}
 PROJECT_ICON_URL = "https://raw.githubusercontent.com/jacekruf/EngineX-Stems-GUI/main/payload/icons/enginex-stems.svg"
 DEFAULT_DESTINATION = "/opt/enginex-stems-gui"
 WORKER_FILES = (
@@ -410,6 +417,84 @@ def create_shortcuts(installed_root: Path) -> list[Path]:
     return created
 
 
+def _sha256_for_asset(checksum_text: str, asset_name: str) -> str:
+    """Read a single SHA256SUMS.txt entry for an exact release asset filename."""
+    matches: list[str] = []
+    for line in checksum_text.splitlines():
+        match = re.match(r"^[ \t]*([0-9a-fA-F]{64})[ \t]+\*?(.+?)[ \t]*$", line)
+        if match and Path(match.group(2).strip()).name == asset_name:
+            matches.append(match.group(1).lower())
+    if len(matches) != 1:
+        raise RuntimeError(
+            f"Expected exactly one SHA-256 entry for {asset_name} in SHA256SUMS.txt; "
+            f"found {len(matches)}. The release package has not been installed."
+        )
+    return matches[0]
+
+
+def resolve_latest_enginex_linux_package(log=None) -> dict[str, str]:
+    """Resolve the latest stable Linux x86_64 asset and its release checksum."""
+    request = urllib.request.Request(
+        ENGINE_X_RELEASE_API,
+        headers={
+            "User-Agent": "EngineX-Stems-GUI-Installer/1.0",
+            "Accept": "application/vnd.github+json",
+        },
+    )
+    try:
+        with urllib.request.urlopen(request, timeout=20) as response:
+            release = json.loads(response.read().decode("utf-8"))
+    except Exception as exc:
+        if log:
+            log(
+                "Could not query GitHub's latest-release API; using the pinned, "
+                f"SHA-256-verified fallback {ENGINE_X_FALLBACK['tag']}. Reason: {exc}"
+            )
+        return dict(ENGINE_X_FALLBACK)
+
+    if release.get("draft") or release.get("prerelease"):
+        raise RuntimeError("GitHub did not return a published stable EngineX-OS release.")
+    tag = release.get("tag_name")
+    assets = release.get("assets")
+    if not isinstance(tag, str) or not tag or not isinstance(assets, list):
+        raise RuntimeError("GitHub latest-release metadata is incomplete; refusing an unverified package.")
+
+    package_assets = [
+        asset for asset in assets
+        if isinstance(asset, dict)
+        and re.fullmatch(r"EngineX-Installer-.+-linux-amd64\.tar\.gz", str(asset.get("name", "")))
+    ]
+    sums_assets = [
+        asset for asset in assets
+        if isinstance(asset, dict) and asset.get("name") == "SHA256SUMS.txt"
+    ]
+    if len(package_assets) != 1 or len(sums_assets) != 1:
+        raise RuntimeError(
+            f"Latest stable release {tag} must contain exactly one Linux x86_64 installer "
+            "and one SHA256SUMS.txt asset. Refusing to install an ambiguous release."
+        )
+
+    package = package_assets[0]
+    sums_url = sums_assets[0].get("browser_download_url")
+    package_url = package.get("browser_download_url")
+    package_name = package.get("name")
+    for url in (sums_url, package_url):
+        if not isinstance(url, str) or not url.startswith("https://github.com/"):
+            raise RuntimeError("GitHub returned an unexpected release asset URL; refusing the download.")
+
+    sums_request = urllib.request.Request(
+        sums_url, headers={"User-Agent": "EngineX-Stems-GUI-Installer/1.0"}
+    )
+    with urllib.request.urlopen(sums_request, timeout=30) as response:
+        checksum_text = response.read().decode("utf-8")
+    digest = _sha256_for_asset(checksum_text, package_name)
+    if log:
+        log(f"Latest stable EngineX-OS release: {tag}")
+        log(f"Selected package: {package_name}")
+        log("SHA-256 was read from that release's SHA256SUMS.txt.")
+    return {"tag": tag, "name": package_name, "url": package_url, "sha256": digest}
+
+
 class InstallWorker(QThread):
     progress = Signal(int)
     log = Signal(str)
@@ -421,10 +506,10 @@ class InstallWorker(QThread):
         self.destination = Path(destination).expanduser()
         self.project_dir = project_dir
 
-    def _download(self, download_path: Path) -> None:
-        self.log.emit("Downloading the official EngineX-OS Linux installer package…")
+    def _download(self, download_path: Path, package: dict[str, str]) -> None:
+        self.log.emit(f"Downloading the official EngineX-OS package ({package['tag']})…")
         request = urllib.request.Request(
-            ENGINE_X_ARCHIVE_URL,
+            package["url"],
             headers={"User-Agent": "EngineX-Stems-GUI-Installer/1.0"},
         )
         with urllib.request.urlopen(request, timeout=45) as response, download_path.open("wb") as output:
@@ -439,10 +524,11 @@ class InstallWorker(QThread):
                 if total:
                     self.progress.emit(min(45, int(received * 45 / total)))
         digest = hashlib.sha256(download_path.read_bytes()).hexdigest()
-        if digest.lower() != ENGINE_X_ARCHIVE_SHA256:
+        if digest.lower() != package["sha256"].lower():
             raise RuntimeError(
                 "The downloaded installer failed SHA-256 verification. "
-                "The file may be incomplete or changed. It has not been installed."
+                f"Expected {package['sha256']} but received {digest}. "
+                "The file has not been installed."
             )
         self.log.emit("Download complete; SHA-256 checksum verified.")
 
@@ -488,6 +574,7 @@ class InstallWorker(QThread):
                     "run run-installer.sh from that extracted folder."
                 )
 
+            engine_release_tag = "local package (user selected)"
             with tempfile.TemporaryDirectory(prefix="enginex-stems-gui-") as temporary:
                 temporary_dir = Path(temporary)
                 staged_root = temporary_dir / "package"
@@ -507,8 +594,10 @@ class InstallWorker(QThread):
                 else:
                     cache_dir = Path.home() / ".cache/enginex-stems-gui-installer"
                     cache_dir.mkdir(parents=True, exist_ok=True)
-                    archive_path = cache_dir / ENGINE_X_ARCHIVE_NAME
-                    self._download(archive_path)
+                    package = resolve_latest_enginex_linux_package(self.log.emit)
+                    archive_path = cache_dir / package["name"]
+                    self._download(archive_path, package)
+                    engine_release_tag = package["tag"]
                     self.log.emit("Extracting EngineX installer package…")
                     safe_extract_tar(archive_path, staged_root)
 
@@ -523,7 +612,8 @@ class InstallWorker(QThread):
                 marker = staged_root / INSTALL_MARKER
                 marker.write_text(
                     "product=EngineX-Stems-GUI\n"
-                    f"install_dir={self.destination}\n",
+                    f"install_dir={self.destination}\n"
+                    f"enginex_os_release={engine_release_tag}\n",
                     encoding="utf-8",
                 )
                 self.progress.emit(65)
@@ -682,7 +772,7 @@ class InstallerWindow(QMainWindow):
             "Confirm installation",
             f"Install EngineX Stems GUI to:\n{dest_path}\n\n"
             + ("Use the existing EngineX package folder." if self.source_edit.text().strip()
-               else "Download the official EngineX-OS r10 Linux package first.")
+               else "Download the latest stable official EngineX-OS Linux package and verify its SHA256SUMS.txt entry first.")
             + "\n\nContinue?",
             QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No,
             QMessageBox.StandardButton.Yes,

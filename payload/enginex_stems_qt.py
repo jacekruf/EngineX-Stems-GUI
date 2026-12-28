@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
-"""Native Qt GUI for EngineX Stems on Linux / KDE Plasma."""
+"""Cross-platform Qt GUI for EngineX Stems on Linux and Windows."""
+# SPDX-License-Identifier: GPL-3.0-or-later
 from __future__ import annotations
 
 import os
 import re
+import shlex
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
-from PySide6.QtCore import Qt, QProcess, QTimer
+from PySide6.QtCore import Qt, QProcess, QProcessEnvironment, QTimer
 from PySide6.QtGui import QIcon, QFontDatabase
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout, QGridLayout,
@@ -16,8 +20,41 @@ from PySide6.QtWidgets import (
 )
 
 APP_DIR = Path(__file__).resolve().parent
-WORKER = APP_DIR / "run-home-worker.sh"
+IS_WINDOWS = os.name == "nt"
+WORKER = APP_DIR / ("run-home-worker.ps1" if IS_WINDOWS else "run-home-worker.sh")
 DRIVE_SCRIPT = APP_DIR / "drive_stems.py"
+POWERSHELL = shutil.which("powershell.exe") or shutil.which("powershell")
+
+
+def windows_worker_arguments(args: list[str]) -> list[str]:
+    """Translate the GUI's platform-neutral CLI args to the upstream PS1 interface."""
+    translated: list[str] = []
+    mapping = {
+        "--drive": "-Drive",
+        "--join": "-Join",
+        "--engine": "-Engine",
+        "--quality": "-Quality",
+        "--part": "-Part",
+        "--playlists": "-Playlists",
+        "--list": "-List",
+        "--better": "-Better",
+        "--high-quality": "-HighQuality",
+    }
+    value_switches = {"--drive", "--join", "--engine", "--quality", "--part", "--playlists"}
+    index = 0
+    while index < len(args):
+        item = args[index]
+        option = mapping.get(item)
+        if option is None:
+            raise ValueError(f"Unsupported worker option: {item}")
+        translated.append(option)
+        if item in value_switches:
+            if index + 1 >= len(args):
+                raise ValueError(f"Missing value for {item}")
+            translated.append(args[index + 1])
+            index += 1
+        index += 1
+    return translated
 
 
 class MainWindow(QMainWindow):
@@ -26,7 +63,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("EngineX Stems")
         self.setMinimumSize(780, 720)
         self.resize(940, 850)
-        self.setWindowIcon(QIcon(str(APP_DIR / "icons" / "enginex-stems.svg")))
+        self.setWindowIcon(QIcon(str(APP_DIR / "icons" / ("enginex-stems.ico" if IS_WINDOWS and (APP_DIR / "icons" / "enginex-stems.ico").is_file() else "enginex-stems.svg"))))
 
         self.process = QProcess(self)
         self.process.setWorkingDirectory(str(APP_DIR))
@@ -173,7 +210,11 @@ class MainWindow(QMainWindow):
 
     def validate_paths(self, kind):
         if not WORKER.is_file():
-            QMessageBox.critical(self, "Missing file", f"Could not find:\n{WORKER}\n\nPut this GUI beside run-home-worker.sh.")
+            worker_name = "run-home-worker.ps1" if IS_WINDOWS else "run-home-worker.sh"
+            QMessageBox.critical(self, "Missing file", f"Could not find:\n{WORKER}\n\nPut this GUI beside {worker_name}.")
+            return False
+        if IS_WINDOWS and not POWERSHELL:
+            QMessageBox.critical(self, "PowerShell not found", "Windows PowerShell 5.1 could not be found. Repair Windows PowerShell and try again.")
             return False
         if not DRIVE_SCRIPT.is_file():
             QMessageBox.critical(self, "Missing file", f"Could not find:\n{DRIVE_SCRIPT}")
@@ -259,13 +300,34 @@ class MainWindow(QMainWindow):
         self.append_log("")
         self.append_log("=" * 64)
         self.append_log(message)
-        self.append_log("Command: bash run-home-worker.sh " + " ".join(args))
         self.cancel_requested = False
         self.is_playlist_listing = "--list" in args
         self.set_busy(True, message)
-        # Run the worker in its own process group. This lets Cancel stop the
-        # shell, Python worker, and any model-rendering child processes together.
-        self.process.start("setsid", ["--wait", "bash", str(WORKER), *args])
+        if IS_WINDOWS:
+            try:
+                worker_args = windows_worker_arguments(args)
+            except ValueError as exc:
+                self.set_busy(False, "Error")
+                QMessageBox.critical(self, "Invalid job options", str(exc))
+                return
+            command_args = ["-NoLogo", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File", str(WORKER), *worker_args]
+            self.append_log("Command: " + subprocess.list2cmdline([POWERSHELL, *command_args]))
+
+            # Windows commonly runs without Developer Mode, so Hugging Face
+            # falls back to ordinary file copies instead of symlinks. That is
+            # supported; suppress only the informational cache warning. Apply
+            # this to the PowerShell worker process so Python and its children
+            # inherit it without requiring Administrator rights or system-wide
+            # environment changes.
+            worker_environment = QProcessEnvironment.systemEnvironment()
+            worker_environment.insert("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+            self.process.setProcessEnvironment(worker_environment)
+            self.process.start(POWERSHELL, command_args)
+        else:
+            self.append_log("Command: bash run-home-worker.sh " + " ".join(shlex.quote(arg) for arg in args))
+            # Run the worker in its own process group. This lets Cancel stop the
+            # shell, Python worker, and any model-rendering child processes together.
+            self.process.start("setsid", ["--wait", "bash", str(WORKER), *args])
 
     def cancel_worker(self):
         if self.process.state() == QProcess.ProcessState.NotRunning:
@@ -285,21 +347,36 @@ class MainWindow(QMainWindow):
         self.cancel_button.setEnabled(False)
         self.status.setText("Cancelling…")
         self.append_log("\\nCancel requested. Stopping the worker and its child processes…")
-        try:
-            os.killpg(int(self.process.processId()), 15)  # SIGTERM
-        except (ProcessLookupError, PermissionError, ValueError):
-            self.process.terminate()
-
-        # If a child ignores SIGTERM, force-stop the whole process group.
+        self.stop_worker_tree(force=False)
+        # If a child ignores the first stop request, force-stop the full tree.
         QTimer.singleShot(4000, self.force_stop_worker)
 
     def force_stop_worker(self):
         if not self.cancel_requested or self.process.state() == QProcess.ProcessState.NotRunning:
             return
-        try:
-            os.killpg(int(self.process.processId()), 9)  # SIGKILL
-        except (ProcessLookupError, PermissionError, ValueError):
-            self.process.kill()
+        self.stop_worker_tree(force=True)
+
+    def stop_worker_tree(self, force: bool):
+        if self.process.state() == QProcess.ProcessState.NotRunning:
+            return
+        if IS_WINDOWS:
+            # taskkill /T includes powershell.exe, its Python child and any
+            # model-rendering descendants; stopping only the PS host can orphan them.
+            try:
+                subprocess.run(
+                    ["taskkill.exe", "/PID", str(int(self.process.processId())), "/T", "/F"],
+                    stdout=subprocess.DEVNULL,
+                    stderr=subprocess.DEVNULL,
+                    check=False,
+                    creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                )
+            except (OSError, ValueError):
+                self.process.kill() if force else self.process.terminate()
+        else:
+            try:
+                os.killpg(int(self.process.processId()), 9 if force else 15)
+            except (ProcessLookupError, PermissionError, ValueError):
+                self.process.kill() if force else self.process.terminate()
 
     def read_output(self):
         data = bytes(self.process.readAllStandardOutput()).decode("utf-8", errors="replace")
@@ -424,8 +501,9 @@ def main():
     app = QApplication(sys.argv)
     app.setApplicationName("EngineX Stems")
     app.setOrganizationName("EngineX")
-    app.setWindowIcon(QIcon(str(APP_DIR / "icons" / "enginex-stems.svg")))
-    # Do not force a Qt style or palette: KDE's Qt platform theme supplies these.
+    icon_file = APP_DIR / "icons" / ("enginex-stems.ico" if IS_WINDOWS and (APP_DIR / "icons" / "enginex-stems.ico").is_file() else "enginex-stems.svg")
+    app.setWindowIcon(QIcon(str(icon_file)))
+    # Let the operating system supply the native Qt theme and window decorations.
     window = MainWindow()
     window.show()
     sys.exit(app.exec())
