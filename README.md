@@ -1,5 +1,7 @@
 # EngineX Stems GUI for Linux
 
+<p align="center"><img src="payload/icons/enginex-stems.svg" width="150" alt="EngineX Stems logo"></p>
+
 A Qt 6 desktop application and graphical installer for managing Engine DJ Stems on Linux. The installer detects the supported Linux distribution family, prepares the GUI runtime, downloads and verifies the official EngineX-OS worker package, and adds the EngineX Stems interface without overwriting the upstream worker scripts.
 
 **Supported Linux families:** Debian/Ubuntu, Fedora/RHEL, and Arch/CachyOS (and compatible derivatives).  
