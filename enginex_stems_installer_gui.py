@@ -45,7 +45,13 @@ WORKER_FILES = (
     "engine_aac.py",
     "official.py",
 )
-GUI_FILES = ("enginex_stems_qt.py", "start-gui.sh")
+GUI_FILES = (
+    "enginex_stems_qt.py",
+    "start-gui.sh",
+    "enginex_stems_progress_worker.py",
+    "prepare_gui_worker.py",
+    "enginex_stems_progress_dialog.py",
+)
 INSTALL_MARKER = ".enginex-stems-gui-install"
 
 
@@ -271,6 +277,44 @@ def copy_gui_into_stems(
         shutil.copy2(project_dir / name, stems_dir / name)
         if name.endswith(".sh") or name.endswith(".py"):
             (stems_dir / name).chmod((stems_dir / name).stat().st_mode | 0o111)
+    # Prepare an optional telemetry-enabled copy of the official launcher.
+    # Never modify the original EngineX worker.
+    helper = stems_dir / "prepare_gui_worker.py"
+    official_worker = stems_dir / "run-home-worker.sh"
+    gui_worker = stems_dir / "run-home-worker-gui.sh"
+
+    try:
+        result = subprocess.run(
+            [
+                sys.executable,
+                str(helper),
+                str(official_worker),
+                str(gui_worker),
+            ],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+
+        if result.returncode == 0 and gui_worker.is_file():
+            if log:
+                log("Prepared detailed-progress worker launcher.")
+        else:
+            detail = (result.stderr or result.stdout).strip()
+            if log:
+                log(
+                    "Detailed telemetry unavailable; "
+                    "the original EngineX worker will be used. "
+                    + detail
+                )
+
+    except OSError as exc:
+        if log:
+            log(
+                "Could not prepare detailed-progress launcher: "
+                + str(exc)
+            )
+
     icon_dir = stems_dir / "icons"
     icon_dir.mkdir(parents=True, exist_ok=True)
     installed_icon = icon_dir / "enginex-stems.svg"
