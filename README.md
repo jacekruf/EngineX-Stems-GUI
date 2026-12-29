@@ -74,9 +74,15 @@ Review the target library, processing engine, quality, playlist selection, and p
 
 ### 8. Rendering progress
 
-During processing, the GUI displays the active track, overall file count and percentage, and worker output. The Cancel button can stop the operation.
+During processing, the main window displays worker activity in **Progress and messages**, together with the current track and overall file count and percentage in **Rendering progress**. The Cancel button can stop the operation.
 
 ![Stems generation progress](screenshots/08-rendering-progress.png)
+
+### 9. Detailed live progress
+
+Open **Show detailed progress** to follow the current operation in a separate window. It includes the processing stage, current track, elapsed time, model/device information where available, and a detailed live activity log.
+
+![EngineX Stems detailed live progress window](screenshots/09-detailed-progress-window.png)
 
 ## Requirements
 
@@ -160,7 +166,8 @@ EngineX-Stems-GUI/
     ├── 05-action-options.png
     ├── 06-playlist-analysis.png
     ├── 07-confirm-stems-job.png
-    └── 08-rendering-progress.png
+    ├── 08-rendering-progress.png
+    └── 09-detailed-progress-window.png
 ```
 
 ## Compatibility and testing status
