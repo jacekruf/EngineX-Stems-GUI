@@ -16,7 +16,7 @@ import time
 from pathlib import Path
 
 from PySide6.QtCore import Qt, QProcess, QProcessEnvironment, QTimer
-from PySide6.QtGui import QIcon, QFontDatabase
+from PySide6.QtGui import QIcon, QFontDatabase, QTextCursor
 
 from PySide6.QtWidgets import (
     QApplication,
@@ -69,6 +69,38 @@ POWERSHELL = (
 )
 
 ACTIVITY_PREFIX = "ENGINEX_GUI_ACTIVITY "
+
+
+def append_plain_text_following_tail(editor: QPlainTextEdit, text: str) -> None:
+    """Follow new messages vertically without automatically scrolling right."""
+    horizontal_bar = editor.horizontalScrollBar()
+    horizontal_position = horizontal_bar.value()
+
+    document = editor.document()
+    cursor = QTextCursor(document)
+    cursor.movePosition(QTextCursor.MoveOperation.End)
+
+    if not document.isEmpty() or document.blockCount() > 1:
+        cursor.insertBlock()
+
+    cursor.insertText(str(text))
+
+    editor.verticalScrollBar().setValue(
+        editor.verticalScrollBar().maximum()
+    )
+    horizontal_bar.setValue(horizontal_position)
+
+    # Qt may update scrollbar ranges after the document layout completes.
+    QTimer.singleShot(
+        0,
+        lambda: (
+            editor.verticalScrollBar().setValue(
+                editor.verticalScrollBar().maximum()
+            ),
+            horizontal_bar.setValue(horizontal_position),
+        ),
+    )
+
 
 
 # ------------------------------------------------------------
@@ -1914,17 +1946,10 @@ class MainWindow(QMainWindow):
 
     def append_log(self, text):
 
-        self.log.appendPlainText(
-            str(text)
+        append_plain_text_following_tail(
+            self.log,
+            str(text),
         )
-
-        cursor = self.log.textCursor()
-
-        cursor.movePosition(
-            cursor.MoveOperation.End
-        )
-
-        self.log.setTextCursor(cursor)
 
         self.progress_dialog.add_log(
             str(text)
