@@ -284,9 +284,13 @@ def copy_gui_into_stems(
     gui_worker = stems_dir / "run-home-worker-gui.sh"
 
     try:
+        python_executable = shutil.which("python3")
+        if not python_executable:
+            raise OSError("Python 3 was not found on PATH.")
+
         result = subprocess.run(
             [
-                sys.executable,
+                python_executable,
                 str(helper),
                 str(official_worker),
                 str(gui_worker),
@@ -416,12 +420,35 @@ def create_shortcuts(installed_root: Path) -> list[Path]:
     applications_dir.mkdir(parents=True, exist_ok=True)
     shutil.copy2(icon_source, icon_dir / "enginex-stems.svg")
 
-    # The launcher created by run-installer.sh uses a persistent user venv.
-    # Point the installed app at that same interpreter so PySide6 is available
-    # on distributions that do not ship a system PySide6 package.
-    python_executable = Path(
-        os.environ.get("ENGINEX_GUI_PYTHON", sys.executable)
-    ).expanduser().resolve()
+    # Prefer the persistent GUI venv used by run-installer.sh. Never use
+    # sys.executable here: in an AppImage it points into the temporary mount.
+    data_home = Path(
+        os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))
+    ).expanduser()
+    if not data_home.is_absolute():
+        data_home = Path.home() / ".local/share"
+
+    candidates = [
+        Path(os.environ["ENGINEX_GUI_PYTHON"]).expanduser()
+        if os.environ.get("ENGINEX_GUI_PYTHON")
+        else None,
+        data_home / "enginex-stems-gui/venv/bin/python",
+        Path(shutil.which("python3")) if shutil.which("python3") else None,
+    ]
+    python_executable = next(
+        (
+            candidate.resolve()
+            for candidate in candidates
+            if candidate is not None
+            and candidate.is_file()
+            and os.access(candidate, os.X_OK)
+        ),
+        None,
+    )
+    if python_executable is None:
+        raise RuntimeError(
+            "Could not find a usable Python interpreter for the installed GUI."
+        )
     exec_line = (
         f"Exec={desktop_quote(str(python_executable))} "
         f"{desktop_quote(str(script))}"
