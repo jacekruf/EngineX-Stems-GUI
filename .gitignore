@@ -2,3 +2,14 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+
+# AppImage build environment and generated files
+.venv-appimage/
+AppDir/
+build/
+dist/
+appimagetool-extract/
+squashfs-root/
+runtime-x86_64
+appimagetool-x86_64.AppImage
+EngineX-Stems-Installer-x86_64.AppImage

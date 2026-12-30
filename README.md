@@ -12,6 +12,28 @@ A Qt 6 desktop application and graphical installer for managing Engine DJ Stems 
 A separate native Windows application is available in the [EngineX-Stems-GUI-Windows repository](https://github.com/jacekruf/EngineX-Stems-GUI-Windows).
 
 A native Apple Silicon macOS community preview is being developed in the [EngineX-Stems-GUI-macOS repository](https://github.com/jacekruf/EngineX-Stems-GUI-macOS).
+
+## Download and install (recommended)
+
+The easiest way to install EngineX Stems on Linux is using the prebuilt AppImage.
+
+1. Open the [GitHub Releases page](https://github.com/jacekruf/EngineX-Stems-GUI/releases/latest).
+2. Download `EngineX-Stems-Installer-x86_64.AppImage`.
+3. Open a terminal in the download directory and run:
+
+```bash
+chmod +x EngineX-Stems-Installer-x86_64.AppImage
+./EngineX-Stems-Installer-x86_64.AppImage
+```
+
+4. Follow the graphical installer instructions.
+
+The AppImage includes the graphical installer and its Python/Qt runtime. It does not bundle the EngineX-OS worker package. The installer downloads the latest stable official Linux x86_64 package and verifies its SHA256 checksum before installation.
+
+After installation, launch **EngineX Stems** from your desktop application menu or desktop shortcut.
+
+Alternatively, users can install from the source repository using the `run-installer.sh` method described below.
+
 ## Features
 
 - Generate Stems for an Engine DJ library on a mounted drive.
@@ -153,6 +175,7 @@ EngineX-Stems-GUI/
 ├── LICENSE
 ├── run-installer.sh
 ├── enginex_stems_installer_gui.py
+├── EngineX-Stems-Installer.spec
 ├── payload/
 │   ├── enginex_stems_qt.py
 │   ├── start-gui.sh
