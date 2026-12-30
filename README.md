@@ -172,7 +172,11 @@ EngineX-Stems-GUI/
 
 ## Compatibility and testing status
 
-The Linux installer scripts have been syntax-checked, and the Linux install / staging / complete-uninstall paths have been exercised with mocked integration tests. The current project has not yet been validated in a real desktop installation on every supported distribution. Testing on current Debian/Ubuntu, Fedora/RHEL, and Arch/CachyOS systems is recommended before treating all variants as fully verified.
+**EngineX-OS v5.4.0.6 tested successfully:** A fresh installation was completed on CachyOS x86_64 using the official Linux worker package. The GUI launched and operated correctly with the v5.4.0.6 worker.
+
+The Linux installer scripts have also been syntax-checked, and the install, staging, and complete-uninstall paths have been exercised with mocked integration tests.
+
+The real-world v5.4.0.6 test confirms operation on CachyOS. Testing on current Debian/Ubuntu and Fedora/RHEL distributions and other desktop environments is still encouraged.
 
 ## License
 
